@@ -1,4 +1,5 @@
 import lessonExtensions from './englishLessonExtensions'
+import lessonDetails from './englishLessonDetails'
 
 const englishLessons = [
   {
@@ -202,13 +203,13 @@ const englishLessons = [
     ],
   },
   {
-    title: 'Conditionals: Zero, First, and Second',
-    concept: 'Use a zero conditional for general results, a first conditional for a realistic future possibility, and a second conditional for an imagined or unlikely situation.',
-    pattern: 'Zero: if + present, present · First: if + present, will + verb · Second: if + past, would + verb',
-    examples: ['If you heat ice, it melts. (general fact)', 'If I had more free time, I would learn the piano. (imagined situation)'],
+    title: 'First and Second Conditionals',
+    concept: 'Use the first conditional for a real future possibility and the second conditional for an imagined or unlikely situation.',
+    pattern: 'First: if + present, will + verb · Second: if + past, would + verb',
+    examples: ['If the weather is clear, we will eat outside. (real future possibility)', 'If I had more free time, I would learn the piano. (imagined situation)'],
     practice: [
-      { question: 'Complete the general fact: If plants ___ (not / get) water, they ___ (wilt).', answer: 'If plants do not get water, they wilt.', explanation: 'A general result uses the simple present in both parts.' },
-      { question: 'Complete the realistic plan: If it ___ (rain), we ___ (stay) inside.', answer: 'If it rains, we will stay inside.', explanation: 'Use present simple in the if-clause and will in the result.' },
+      { question: 'Complete the real possibility: If it ___ (rain) tomorrow, we ___ (stay) inside.', answer: 'If it rains tomorrow, we will stay inside.', explanation: 'A first conditional uses present simple after if and will in the result.' },
+      { question: 'Complete the imagined situation: If I ___ (live) near the sea, I ___ (swim) every morning.', answer: 'If I lived near the sea, I would swim every morning.', explanation: 'A second conditional uses past simple in the if-clause and would + base verb in the result.' },
     ],
   },
   {
@@ -255,10 +256,12 @@ const englishLessons = [
 
 export default englishLessons.map((lesson, index) => {
   const extension = lessonExtensions[index]
+  const detail = lessonDetails[index]
   return {
     ...lesson,
+    ...detail,
     tip: extension.tip,
     examples: [...lesson.examples, extension.example],
-    practice: [...lesson.practice, extension.practice],
+    practice: [...lesson.practice, extension.practice, ...detail.practice],
   }
 })
