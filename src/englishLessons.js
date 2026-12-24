@@ -1,3 +1,5 @@
+import lessonExtensions from './englishLessonExtensions'
+
 const englishLessons = [
   {
     title: 'Simple Present: Affirmative Sentences',
@@ -251,4 +253,12 @@ const englishLessons = [
   },
 ]
 
-export default englishLessons
+export default englishLessons.map((lesson, index) => {
+  const extension = lessonExtensions[index]
+  return {
+    ...lesson,
+    tip: extension.tip,
+    examples: [...lesson.examples, extension.example],
+    practice: [...lesson.practice, extension.practice],
+  }
+})

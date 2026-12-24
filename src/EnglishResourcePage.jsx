@@ -71,6 +71,10 @@ export default function EnglishResourcePage({ resource = 'library', navigate }) 
           <h3>Understand the concept</h3>
           <p>{lesson.concept}</p>
         </section>
+        <section className="english-tip">
+          <h3>Remember</h3>
+          <p>{lesson.tip}</p>
+        </section>
         <section className="english-pattern">
           <h3>Useful pattern</h3>
           <p>{lesson.pattern}</p>

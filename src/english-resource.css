@@ -29,6 +29,7 @@
 .english-lesson-card section p{margin:0;color:#606d80;font-size:13px;line-height:1.75}
 .english-pattern{padding:14px;border-radius:9px;background:#f6f5ff}
 .english-pattern p{font-weight:700}
+.english-tip{padding:14px;border-left:3px solid #8277d8;border-radius:0 9px 9px 0;background:#f8f7ff}
 .english-example-list{margin:0;padding-left:22px;color:#4e5b70}
 .english-example-list li{padding:5px 0;font-size:13px;line-height:1.6}
 .english-practice-list{display:grid;gap:10px}
@@ -44,6 +45,7 @@
 [data-theme="dark"] .english-resource-unavailable,[data-theme="dark"] .english-day-navigation button:disabled{background:#1b2130}
 [data-theme="dark"] .english-resource-card p,[data-theme="dark"] .english-lesson-card section p,[data-theme="dark"] .english-example-list,[data-theme="dark"] .english-day-navigation>span,[data-theme="dark"] .english-practice-list summary,[data-theme="dark"] .english-answer p{color:#bdc7d7!important}
 [data-theme="dark"] .english-pattern{background:#292742}
+[data-theme="dark"] .english-tip{background:#292742}
 [data-theme="dark"] .english-lesson-heading{border-color:#30394a}
 [data-theme="dark"] .english-resource-icon,[data-theme="dark"] .english-day-navigation button,[data-theme="dark"] .english-day-picker button.active{background:#302d49;color:#d0caff}
 @media(max-width:600px){.english-resource-card{align-items:flex-start;padding:13px}.english-resource-badge{max-width:82px;text-align:right;font-size:8px}.english-lesson-card{padding:17px}.english-lesson-heading h2{font-size:19px}.english-day-navigation{padding:9px}.english-day-navigation button{gap:3px;padding:8px 6px;font-size:10px}}
