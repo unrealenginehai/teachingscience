@@ -14,6 +14,12 @@ function validateSubjectId(subjectId) {
   if (!subjectIds.has(subjectId)) throw new HttpError(400, 'Choose a valid subject.')
 }
 
+function validateResourceKey(resourceKey, section, subjectId) {
+  if (resourceKey === undefined || resourceKey === null || resourceKey === '') return ''
+  if (resourceKey === 'faster-english' && section === 'resources' && subjectId === 'english') return resourceKey
+  throw new HttpError(400, 'Choose a valid resource placement for this subject.')
+}
+
 function validateMcqPayload(payload) {
   if (!payload || !Array.isArray(payload.questions) || payload.questions.length < 1 || payload.questions.length > 100) {
     throw new HttpError(400, 'MCQ content must include 1 to 100 questions.')
@@ -56,4 +62,11 @@ function validateContentTitle(title) {
   return title.trim()
 }
 
-module.exports = { normalizeMcqPayload, validateContentTitle, validateCourseTarget, validateMcqPayload, validateSubjectId }
+module.exports = {
+  normalizeMcqPayload,
+  validateContentTitle,
+  validateCourseTarget,
+  validateMcqPayload,
+  validateResourceKey,
+  validateSubjectId,
+}

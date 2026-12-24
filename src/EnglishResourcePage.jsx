@@ -3,7 +3,7 @@ import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, GraduationCap } from 'l
 import englishLessons from './englishLessons'
 import './english-resource.css'
 
-export default function EnglishResourcePage({ resource = 'library', navigate }) {
+export default function EnglishResourcePage({ resource = 'library', navigate, canManageResources = false }) {
   const [dayIndex, setDayIndex] = useState(0)
   const lesson = englishLessons[dayIndex]
   const moveDay = offset => {
@@ -31,17 +31,15 @@ export default function EnglishResourcePage({ resource = 'library', navigate }) 
             <div><h3>Faster English</h3><p>Explore 25 day-wise grammar lessons with original examples and practice answers.</p></div>
             <ChevronRight className="english-resource-chevron" size={20} />
           </button>
-          <button className="english-resource-card english-resource-link" onClick={() => navigate('english-faster-document')}>
-            <div className="english-resource-icon"><BookOpen size={22} /></div>
-            <div><h3>Faster.docx</h3><p>View the original document in the app or download it.</p></div>
-            <ChevronRight className="english-resource-chevron" size={20} />
-          </button>
           <article className="english-resource-card english-resource-unavailable">
             <div className="english-resource-icon"><BookOpen size={22} /></div>
             <div><h3>More resources</h3><p>Additional English learning materials can be added later.</p></div>
             <span className="english-resource-badge">COMING LATER</span>
           </article>
         </section>
+        <button className="secondary english-subject-resources" onClick={() => navigate('resources')}>
+          <BookOpen size={16} /> Browse English subject resources
+        </button>
       </div>
     )
   }
@@ -53,6 +51,9 @@ export default function EnglishResourcePage({ resource = 'library', navigate }) 
       <button className="secondary english-document-open" onClick={() => navigate('english-faster-document')}>
         <BookOpen size={16} /> View original Faster.docx
       </button>
+      {canManageResources && <button className="secondary english-document-open" onClick={() => navigate('resources')}>
+        <BookOpen size={16} /> Manage Faster English document
+      </button>}
       <div className="english-day-picker" aria-label="Choose a lesson day">
         {englishLessons.map((item, index) => (
           <button
