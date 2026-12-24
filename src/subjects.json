@@ -1,6 +1,6 @@
 [
   { "id": "hindi", "name": "Hindi", "description": "Hindi language and literature" },
-  { "id": "english", "name": "English", "description": "English language and literature" },
+  { "id": "english", "name": "English", "description": "English language and day-wise grammar resources", "available": true },
   { "id": "marathi", "name": "Marathi", "description": "मराठी भाषा आणि साहित्य", "available": true },
   { "id": "math1", "name": "Mathematics 1", "description": "Mathematics Part 1", "available": true },
   { "id": "math2", "name": "Mathematics 2", "description": "Mathematics Part 2", "available": true },
