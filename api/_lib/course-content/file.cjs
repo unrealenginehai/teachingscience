@@ -17,23 +17,26 @@ module.exports = async function handler(req, res) {
       return
     }
     const { database, contentBucket } = await getDatabase()
-    const item = await database.collection('content_items').findOne({ _id: id, type: 'pdf', status: 'published' })
-    if (!item || !item.fileId) {
-      sendJson(res, 404, { error: 'PDF content was not found.' })
+    const item = await database.collection('content_items').findOne({ _id: id, status: 'published' })
+    if (!item || !['pdf', 'docx'].includes(item.type) || !item.fileId) {
+      sendJson(res, 404, { error: 'Course file was not found.' })
       return
     }
 
     const file = await database.collection('course_content_pdfs.files').findOne({ _id: new ObjectId(item.fileId) })
     if (!file) {
-      sendJson(res, 404, { error: 'PDF file was not found.' })
+      sendJson(res, 404, { error: 'Course file was not found.' })
       return
     }
-    const safeName = String(item.fileName || 'course-content.pdf').replace(/["\\\r\n]/g, '_')
-    res.setHeader('Content-Type', 'application/pdf')
+    const isDocx = item.type === 'docx'
+    const safeName = String(item.fileName || (isDocx ? 'course-content.docx' : 'course-content.pdf')).replace(/["\\\r\n]/g, '_')
+    res.setHeader('Content-Type', isDocx
+      ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      : 'application/pdf')
     res.setHeader('Content-Disposition', `inline; filename="${safeName}"`)
     res.setHeader('Content-Length', file.length)
     res.setHeader('X-Content-Type-Options', 'nosniff')
-    res.setHeader('Cache-Control', 'public, max-age=60')
+    res.setHeader('Cache-Control', isDocx ? 'no-store' : 'public, max-age=60')
     await new Promise((resolve, reject) => {
       const stream = contentBucket.openDownloadStream(file._id)
       stream.once('error', reject)

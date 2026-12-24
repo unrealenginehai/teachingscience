@@ -51,6 +51,10 @@ async function getDatabase() {
       ),
       database.collection('user_reset_tokens').createIndex({ userId: 1 }),
       database.collection('content_items').createIndex({ section: 1, subjectId: 1, status: 1, createdAt: -1 }),
+      database.collection('content_items').createIndex(
+        { resourceKey: 1 },
+        { unique: true, partialFilterExpression: { resourceKey: 'faster-english' } },
+      ),
       database.collection('content_upload_sessions').createIndex(
         { expiresAt: 1 },
         { expireAfterSeconds: 0 },

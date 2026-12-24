@@ -1,6 +1,7 @@
 [
   { "id": "home", "name": "Home" },
   { "id": "library", "name": "Library" },
+  { "id": "resources", "name": "Subject resources" },
   { "id": "dashboard", "name": "Dashboard" },
   { "id": "teacher", "name": "AI Teacher" },
   { "id": "lab", "name": "Simulation Lab" },

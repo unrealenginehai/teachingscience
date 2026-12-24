@@ -1,8 +1,14 @@
 const { randomUUID } = require('node:crypto')
 const { ObjectId } = require('mongodb')
 const { getDatabase } = require('../database.cjs')
-const { isAdminSession, requireAccount } = require('../auth.cjs')
-const { normalizeMcqPayload, validateContentTitle, validateCourseTarget, validateSubjectId } = require('../course-content.cjs')
+const { getCurrentAccount, requireAccount } = require('../auth.cjs')
+const {
+  normalizeMcqPayload,
+  validateContentTitle,
+  validateCourseTarget,
+  validateResourceKey,
+  validateSubjectId,
+} = require('../course-content.cjs')
 const { assertSameOrigin, handleError, HttpError, readJson, sendJson } = require('../http.cjs')
 const { createStudentNotification, sendStudentPushNotifications } = require('../notifications.cjs')
 
@@ -10,7 +16,7 @@ function requestUrl(req) {
   return new URL(req.url, 'http://localhost')
 }
 
-function publicItem(item) {
+function publicItem(item, account) {
   return {
     id: String(item._id),
     title: item.title,
@@ -18,9 +24,13 @@ function publicItem(item) {
     section: item.section,
     subjectId: item.subjectId,
     payload: item.type === 'mcq' ? item.payload : undefined,
-    fileUrl: item.type === 'pdf' ? `/api/content/file?id=${encodeURIComponent(item._id)}` : undefined,
+    fileUrl: ['pdf', 'docx'].includes(item.type) ? `/api/content/file?id=${encodeURIComponent(item._id)}&v=${encodeURIComponent(item.updatedAt?.getTime?.() || '')}` : undefined,
+    fileName: item.fileName,
+    resourceKey: item.resourceKey || '',
     authorName: item.authorName,
     createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+    canEdit: account?.role === 'admin' || (item.type === 'docx' && account?.id === item.authorId),
   }
 }
 
@@ -40,21 +50,27 @@ module.exports = async function handler(req, res) {
       const url = requestUrl(req)
       const section = url.searchParams.get('section') || ''
       const subjectId = url.searchParams.get('subjectId') || ''
+      const resourceKey = url.searchParams.get('resourceKey')
       const allSections = section === 'all'
       if (allSections) {
         if (subjectId) validateSubjectId(subjectId)
       } else {
         validateCourseTarget(section, subjectId)
       }
+      if (resourceKey !== null) validateResourceKey(resourceKey, section, subjectId)
       const includeAll = url.searchParams.get('all') === '1'
-      if (includeAll && !await requireAccount(req, res, database, ['admin'])) return
+      const account = includeAll
+        ? await requireAccount(req, res, database, ['admin'])
+        : await getCurrentAccount(req, database)
+      if (!account && includeAll) return
       const filter = {}
       if (subjectId) filter.subjectId = subjectId
       if (allSections) filter.type = 'mcq'
       else filter.section = section
+      if (resourceKey) filter.resourceKey = resourceKey
       if (!includeAll) filter.status = 'published'
       const records = await items.find(filter).sort({ createdAt: -1 }).toArray()
-      sendJson(res, 200, { items: records.map(publicItem) })
+      sendJson(res, 200, { items: records.map(item => publicItem(item, account)) })
       return
     }
 
@@ -64,7 +80,7 @@ module.exports = async function handler(req, res) {
       const body = await readJson(req, 2 * 1024 * 1024)
       validateCourseTarget(body.section, body.subjectId)
       const title = validateContentTitle(body.title)
-      if (body.type !== 'mcq') throw new HttpError(400, 'Upload PDF files using the PDF upload form.')
+      if (body.type !== 'mcq') throw new HttpError(400, 'Upload PDF or DOCX files using the file upload form.')
       const payload = normalizeMcqPayload(body.payload)
       const item = {
         _id: randomUUID(),
@@ -82,7 +98,7 @@ module.exports = async function handler(req, res) {
       const notification = createStudentNotification({
         type: 'course-content',
         title: `New course content: ${title}`,
-        body: `New ${item.type === 'mcq' ? 'MCQ practice' : 'PDF resource'} is available for ${item.subjectId}.`,
+        body: `New MCQ practice is available for ${item.subjectId}.`,
         section: item.section,
         subjectId: item.subjectId,
         contentId: item._id,
@@ -97,19 +113,18 @@ module.exports = async function handler(req, res) {
         await session.endSession()
       }
       const push = await sendStudentPushNotifications(database, notification)
-      sendJson(res, 201, { item: publicItem(item), notificationDelivery: { inApp: true, push } })
+      sendJson(res, 201, { item: publicItem(item, author), notificationDelivery: { inApp: true, push } })
       return
     }
 
-    if (!isAdminSession(req)) {
-      sendJson(res, 401, { error: 'Admin sign-in is required.' })
-      return
-    }
-
+    const author = await requireAccount(req, res, database, ['teacher', 'admin'])
+    if (!author) return
     const body = await readJson(req, 2 * 1024 * 1024)
     if (typeof body.id !== 'string' || body.id.length > 64) throw new HttpError(400, 'Choose valid content.')
     const existing = await items.findOne({ _id: body.id })
     if (!existing) throw new HttpError(404, 'Content was not found.')
+    const canEdit = author.role === 'admin' || (existing.type === 'docx' && existing.authorId === author.id)
+    if (!canEdit) throw new HttpError(403, 'Only the uploading teacher or an admin can manage this DOCX.')
 
     if (req.method === 'PUT') {
       const update = { updatedAt: new Date() }
@@ -122,20 +137,44 @@ module.exports = async function handler(req, res) {
         update.subjectId = subjectId
       }
       if (body.payload !== undefined) {
-        if (existing.type !== 'mcq') throw new HttpError(400, 'PDF content can only have its title or course location updated.')
+        if (existing.type !== 'mcq') throw new HttpError(400, 'Only MCQ items can include question payloads.')
         update.payload = normalizeMcqPayload(body.payload)
       }
-      await items.updateOne({ _id: existing._id }, { $set: update })
-      sendJson(res, 200, { item: publicItem({ ...existing, ...update }) })
+      if (body.resourceKey !== undefined) {
+        if (existing.type !== 'docx') throw new HttpError(400, 'Only DOCX resources have a resource placement.')
+        const resourceKey = validateResourceKey(body.resourceKey, update.section || existing.section, update.subjectId || existing.subjectId)
+        if (resourceKey) {
+          const resourceItem = await items.findOne({ resourceKey })
+          if (resourceItem && String(resourceItem._id) !== String(existing._id)) {
+            throw new HttpError(409, 'A Faster English master document already exists.')
+          }
+        }
+        update.resourceKey = resourceKey
+      }
+      const filter = { _id: existing._id }
+      if (author.role !== 'admin') filter.authorId = author.id
+      const result = await items.updateOne(filter, { $set: update })
+      if (result.matchedCount !== 1) throw new HttpError(404, 'Content was not found.')
+      sendJson(res, 200, { item: publicItem({ ...existing, ...update }, author) })
       return
     }
 
-    if (existing.type === 'pdf' && existing.fileId) {
-      await contentBucket.delete(new ObjectId(existing.fileId))
+    const filter = { _id: existing._id }
+    if (author.role !== 'admin') filter.authorId = author.id
+    const result = await items.deleteOne(filter)
+    if (result.deletedCount !== 1) throw new HttpError(404, 'Content was not found.')
+    let warning
+    if (['pdf', 'docx'].includes(existing.type) && existing.fileId) {
+      try {
+        await contentBucket.delete(new ObjectId(existing.fileId))
+      } catch (error) {
+        console.error('Could not delete the file for removed course content.', error)
+        warning = 'The resource was removed, but its file could not be deleted.'
+      }
     }
-    await items.deleteOne({ _id: existing._id })
-    sendJson(res, 200, { success: true })
+    sendJson(res, 200, { success: true, warning })
   } catch (error) {
+    if (error?.code === 11000) error = new HttpError(409, 'A Faster English master document already exists.')
     handleError(res, error)
   }
 }

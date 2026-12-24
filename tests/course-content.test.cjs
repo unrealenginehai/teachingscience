@@ -2,7 +2,8 @@ const { after, before, test } = require('node:test')
 const assert = require('node:assert/strict')
 const auth = require('../api/_lib/auth.cjs')
 const databaseModule = require('../api/_lib/database.cjs')
-const { normalizeMcqPayload, validateMcqPayload } = require('../api/_lib/course-content.cjs')
+const JSZip = require('jszip')
+const { normalizeMcqPayload, validateMcqPayload, validateResourceKey } = require('../api/_lib/course-content.cjs')
 
 const originalEnvironment = {
   ADMIN_USERNAME: process.env.ADMIN_USERNAME,
@@ -14,12 +15,16 @@ const originalEnvironment = {
 const originalGetDatabase = databaseModule.getDatabase
 const savedItems = []
 const savedNotifications = []
+const savedUploadSessions = []
 const accounts = new Map()
 let nextAccount
 
 const itemCollection = {
   async insertOne(item) {
     savedItems.push(item)
+  },
+  async findOne(filter) {
+    return savedItems.find(item => Object.entries(filter).every(([key, value]) => item[key] === value)) || null
   },
   find(filter = {}) {
     return {
@@ -33,6 +38,14 @@ const itemCollection = {
 const notificationCollection = {
   async insertOne(notification) {
     savedNotifications.push(notification)
+  },
+}
+const uploadSessionCollection = {
+  async insertOne(session) {
+    savedUploadSessions.push(session)
+  },
+  async findOne(filter) {
+    return savedUploadSessions.find(session => Object.entries(filter).every(([key, value]) => session[key] === value)) || null
   },
 }
 const pushSubscriptionCollection = {
@@ -60,6 +73,7 @@ databaseModule.getDatabase = async () => ({
     collection(name) {
       if (name === 'users') return usersCollection
       if (name === 'content_items') return itemCollection
+      if (name === 'content_upload_sessions') return uploadSessionCollection
       if (name === 'notifications') return notificationCollection
       if (name === 'push_subscriptions') return pushSubscriptionCollection
       throw new Error(`Unexpected collection: ${name}`)
@@ -67,6 +81,8 @@ databaseModule.getDatabase = async () => ({
   },
 })
 const handler = require('../api/course-content.js')
+const uploadHandler = require('../api/_lib/course-content/upload.cjs')
+const { validateDocx } = uploadHandler
 
 before(() => {
   process.env.ADMIN_USERNAME = 'course-admin'
@@ -94,6 +110,19 @@ async function callApi({ body, cookie, method = 'POST', url = '/api/course-conte
     end(value) { this.body = value },
   }
   await handler(req, res)
+  return { status: res.statusCode, body: JSON.parse(res.body) }
+}
+
+async function callUploadApi({ body, cookie, url = '/api/course-content?action=start' } = {}) {
+  const headers = { host: 'science.test', origin: 'https://science.test' }
+  if (cookie) headers.cookie = cookie
+  const req = { method: 'POST', url, headers, body }
+  const res = {
+    headers: {},
+    setHeader(name, value) { this.headers[name] = value },
+    end(value) { this.body = value },
+  }
+  await uploadHandler(req, res)
   return { status: res.statusCode, body: JSON.parse(res.body) }
 }
 
@@ -212,4 +241,113 @@ test('teachers can publish validated MCQs and students cannot author content', a
   const forbidden = await callApi({ body: content, cookie: studentCookie })
   assert.equal(forbidden.status, 403)
   assert.equal(savedItems.length, 1)
+})
+
+test('DOCX uploads are limited to staff and Faster English placement is subject-specific', async () => {
+  savedItems.length = 0
+  savedUploadSessions.length = 0
+  accounts.clear()
+  const teacher = { _id: 'docx-teacher', name: 'Teacher', email: 'docx-teacher@example.test', role: 'teacher', status: 'active', sessionVersion: 0 }
+  const student = { ...teacher, _id: 'docx-student', role: 'student' }
+  accounts.set(teacher._id, teacher)
+  accounts.set(student._id, student)
+  const teacherCookie = auth.createUserSessionCookie(teacher).split(';')[0]
+  const studentCookie = auth.createUserSessionCookie(student).split(';')[0]
+  const upload = {
+    title: 'Faster English',
+    section: 'resources',
+    subjectId: 'english',
+    resourceKey: 'faster-english',
+    fileName: 'faster.docx',
+    fileSize: 512,
+  }
+
+  const created = await callUploadApi({ body: upload, cookie: teacherCookie })
+  assert.equal(created.status, 200)
+  assert.equal(savedUploadSessions[0].resourceKey, 'faster-english')
+
+  const denied = await callUploadApi({ body: upload, cookie: studentCookie })
+  assert.equal(denied.status, 403)
+  assert.throws(() => validateResourceKey('faster-english', 'resources', 'science1'), /valid resource placement/)
+
+  savedItems.push({
+    _id: 'teachers-faster-document',
+    type: 'docx',
+    resourceKey: 'faster-english',
+    authorId: teacher._id,
+  })
+  const ownerReplacement = await callUploadApi({ body: upload, cookie: teacherCookie })
+  assert.equal(ownerReplacement.status, 200)
+  assert.equal(savedUploadSessions.at(-1).replaceItemId, 'teachers-faster-document')
+
+  savedItems.push({
+    _id: 'another-teachers-docx',
+    type: 'docx',
+    authorId: 'different-teacher',
+  })
+  const deniedReplacement = await callUploadApi({
+    body: { ...upload, replaceItemId: 'another-teachers-docx' },
+    cookie: teacherCookie,
+  })
+  assert.equal(deniedReplacement.status, 403)
+
+  const adminCookie = auth.createSessionCookie('course-admin').split(';')[0]
+  const adminReplacement = await callUploadApi({
+    body: {
+      title: 'Science resource',
+      section: 'resources',
+      subjectId: 'science1',
+      fileName: 'science.docx',
+      fileSize: 512,
+      replaceItemId: 'another-teachers-docx',
+    },
+    cookie: adminCookie,
+  })
+  assert.equal(adminReplacement.status, 200)
+})
+
+test('DOCX validation accepts a document package and rejects one missing its document body', async () => {
+  const valid = new JSZip()
+  valid.file('[Content_Types].xml', '<Types/>')
+  valid.file('word/document.xml', '<w:document xmlns:w="urn:test"><w:body/></w:document>')
+  await assert.doesNotReject(() => valid.generateAsync({ type: 'nodebuffer' }).then(validateDocx))
+
+  const invalid = new JSZip()
+  invalid.file('[Content_Types].xml', '<Types/>')
+  await assert.rejects(() => invalid.generateAsync({ type: 'nodebuffer' }).then(validateDocx), /missing its document body/)
+})
+
+test('Faster English document lookup only returns the managed Faster English DOCX', async () => {
+  savedItems.length = 0
+  savedItems.push(
+    {
+      _id: 'managed-faster-docx',
+      title: 'Faster English',
+      type: 'docx',
+      section: 'resources',
+      subjectId: 'english',
+      resourceKey: 'faster-english',
+      status: 'published',
+      fileId: 'file-id',
+      createdAt: new Date(),
+    },
+    {
+      _id: 'general-english-docx',
+      title: 'Other English resource',
+      type: 'docx',
+      section: 'resources',
+      subjectId: 'english',
+      resourceKey: '',
+      status: 'published',
+      fileId: 'other-file-id',
+      createdAt: new Date(),
+    },
+  )
+
+  const result = await callApi({
+    method: 'GET',
+    url: '/api/course-content?action=items&section=resources&subjectId=english&resourceKey=faster-english',
+  })
+  assert.equal(result.status, 200)
+  assert.deepEqual(result.body.items.map(item => item.id), ['managed-faster-docx'])
 })

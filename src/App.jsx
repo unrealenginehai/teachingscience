@@ -32,7 +32,7 @@ import {
 import { shuffleAnswers } from './quizUtils.mjs'
 import subjects from './subjects'
 import EnglishResourcePage from './EnglishResourcePage'
-import FasterDocumentViewer from './FasterDocumentViewer'
+import FasterDocumentViewer, { DocxPreview } from './FasterDocumentViewer'
 import './account-content.css'
 
 const Science2ChapterPage = lazy(() => import('./Science2ChapterPage'))
@@ -994,11 +994,11 @@ function App() {
         />}
         {page === 'library' && <LibraryPage subjects={subjects} search={search} setSearch={setSearch} openSubject={openSubject} />}
         {page === 'subject' && (subject.id === 'english'
-          ? <EnglishResourcePage navigate={navigate} />
+          ? <EnglishResourcePage navigate={navigate} canManageResources={account?.role === 'teacher' || account?.role === 'admin' || adminSession} />
           : <SubjectPage subject={subject} navigate={navigate} openChapter={openChapter} guestMode={guestMode} language={lessonLanguage} />)}
-        {page === 'english-resources' && <EnglishResourcePage navigate={navigate} />}
-        {page === 'english-faster' && <EnglishResourcePage resource="faster" navigate={navigate} />}
-        {page === 'english-faster-document' && <FasterDocumentViewer navigate={navigate} />}
+        {page === 'english-resources' && <EnglishResourcePage navigate={navigate} canManageResources={account?.role === 'teacher' || account?.role === 'admin' || adminSession} />}
+        {page === 'english-faster' && <EnglishResourcePage resource="faster" navigate={navigate} canManageResources={account?.role === 'teacher' || account?.role === 'admin' || adminSession} />}
+        {page === 'english-faster-document' && <FasterDocumentViewer navigate={navigate} canManageResources={account?.role === 'teacher' || account?.role === 'admin' || adminSession} />}
         {page === 'subject-picker' && <SubjectPicker subjects={subjects} sectionTitle={sectionTitle} openSubject={openSubject} destination={sectionToOpen} guestMode={guestMode} />}
         {page !== 'home' && page !== 'library' && page !== 'formulas' && page !== 'subject' && page !== 'subject-picker' && page !== 'teacher' && page !== 'community' && <CourseContext subject={subject} navigate={navigate} />}
         {page === 'dashboard' && (subjectHasContent ? <DashboardPage chapters={chapters} openChapter={openChapter} openQuizChapter={openQuizChapter} progress={progress} completed={completed} quizHistory={quizHistory} /> : <SubjectComingSoon subject={subject} navigate={navigate} />)}
@@ -1308,6 +1308,9 @@ function SubjectPage({ subject, navigate, openChapter, guestMode, language = 'En
           ? `${subject.name} · ${subject.description}${guestMode ? (language === 'Hindi' ? ' · अतिथि पूर्वावलोकन: केवल अध्याय 1' : ' · Guest preview: Chapter 1 only') : ''}`
           : `${subject.description} · Subject content will be added later.`}
       />
+      <button className="secondary english-subject-resources" onClick={() => navigate('resources')}>
+        <BookOpen size={16} /> Browse {subject.name} resources
+      </button>
       {hasContent
         ? <div className="chapter-grid">{chapters.map((chapter, index) => <ChapterCard key={chapter.id} chapter={chapter} index={index} openChapter={openChapter} language={language} />)}</div>
         : <section className="subject-placeholder">
@@ -1709,6 +1712,12 @@ function CourseContentPanel({ currentSection, currentSubject, account, adminSess
   const [mcqTitle, setMcqTitle] = useState('')
   const [pdfTitle, setPdfTitle] = useState('')
   const pdfInputRef = useRef(null)
+  const [docxTitle, setDocxTitle] = useState('')
+  const [docxFile, setDocxFile] = useState(null)
+  const docxInputRef = useRef(null)
+  const [docxResourceKey, setDocxResourceKey] = useState('')
+  const [replacementFile, setReplacementFile] = useState(null)
+  const replacementInputRef = useRef(null)
   const [mcqJson, setMcqJson] = useState('{\n  "questions": [\n    {\n      "question": "Write a question",\n      "options": ["Option A", "Option B", "Option C", "Option D"],\n      "correctIndex": 0,\n      "explanation": "Explain why this answer is correct."\n    }\n  ]\n}')
   const [pdfFile, setPdfFile] = useState(null)
   const [editingId, setEditingId] = useState('')
@@ -1716,8 +1725,9 @@ function CourseContentPanel({ currentSection, currentSubject, account, adminSess
   const [editingPayload, setEditingPayload] = useState('')
   const [editingSection, setEditingSection] = useState('')
   const [editingSubjectId, setEditingSubjectId] = useState('')
+  const [editingResourceKey, setEditingResourceKey] = useState('')
   const canAuthor = account?.role === 'teacher' || account?.role === 'admin' || adminSession
-  const canManage = adminSession
+  const canManage = adminSession || account?.role === 'admin'
 
   async function loadItems() {
     if (guestMode) {
@@ -1791,33 +1801,41 @@ function CourseContentPanel({ currentSection, currentSubject, account, adminSess
     }
   }
 
-  async function uploadPdf(event) {
-    event.preventDefault()
-    if (!pdfFile) {
-      setError('Choose a PDF file first.')
-      return
+  async function uploadCourseFile({ title, file, resourceKey = '', replaceItemId, targetSection = section, targetSubjectId = subjectId, confirm = true }) {
+    if (!file) {
+      setError('Choose a file first.')
+      return false
     }
-    if (pdfFile.size > 25 * 1024 * 1024) {
-      setError('PDF files must be 25 MB or smaller.')
-      return
+    if (file.size > 25 * 1024 * 1024) {
+      setError('PDF and DOCX files must be 25 MB or smaller.')
+      return false
     }
-    if (!window.confirm(`Publish "${pdfTitle}" now? Students will be notified.`)) return
+    const fileType = /\.docx$/i.test(file.name) ? 'DOCX' : 'PDF'
+    if (confirm && !window.confirm(`${replaceItemId ? 'Replace' : 'Publish'} "${title}" now? Students will be notified.`)) return false
     setBusy(true)
     setError('')
-    setMessage('Preparing PDF upload…')
+    setMessage(`Preparing ${fileType} upload…`)
     try {
       const startResponse = await fetch('/api/content/upload?action=start', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: pdfTitle, section, subjectId, fileName: pdfFile.name, fileSize: pdfFile.size }),
+        body: JSON.stringify({
+          title,
+          section: targetSection,
+          subjectId: targetSubjectId,
+          resourceKey,
+          fileName: file.name,
+          fileSize: file.size,
+          ...(replaceItemId ? { replaceItemId } : {}),
+        }),
       })
       const upload = await readApiJson(startResponse)
-      if (!startResponse.ok) throw new Error(upload.error || 'Could not start PDF upload.')
-      const chunkCount = Math.ceil(pdfFile.size / upload.chunkSize)
+      if (!startResponse.ok) throw new Error(upload.error || `Could not start ${fileType} upload.`)
+      const chunkCount = Math.ceil(file.size / upload.chunkSize)
       for (let index = 0; index < chunkCount; index += 1) {
-        setMessage(`Uploading PDF · part ${index + 1} of ${chunkCount}`)
-        const chunk = await pdfFile.slice(index * upload.chunkSize, (index + 1) * upload.chunkSize).arrayBuffer()
+        setMessage(`Uploading ${fileType} · part ${index + 1} of ${chunkCount}`)
+        const chunk = await file.slice(index * upload.chunkSize, (index + 1) * upload.chunkSize).arrayBuffer()
         const response = await fetch(`/api/content/upload?action=chunk&uploadId=${encodeURIComponent(upload.uploadId)}&index=${index}`, {
           method: 'POST',
           credentials: 'same-origin',
@@ -1825,9 +1843,9 @@ function CourseContentPanel({ currentSection, currentSubject, account, adminSess
           body: chunk,
         })
         const result = await readApiJson(response)
-        if (!response.ok) throw new Error(result.error || `Could not upload PDF part ${index + 1}.`)
+        if (!response.ok) throw new Error(result.error || `Could not upload ${fileType} part ${index + 1}.`)
       }
-      setMessage('Validating and publishing PDF…')
+      setMessage(`Validating and ${replaceItemId ? 'updating' : 'publishing'} ${fileType}…`)
       const completeResponse = await fetch('/api/content/upload?action=complete', {
         method: 'POST',
         credentials: 'same-origin',
@@ -1835,18 +1853,62 @@ function CourseContentPanel({ currentSection, currentSubject, account, adminSess
         body: JSON.stringify({ uploadId: upload.uploadId }),
       })
       const result = await readApiJson(completeResponse)
-      if (!completeResponse.ok) throw new Error(result.error || 'Could not publish PDF.')
-      setItems(current => [result.item, ...current])
-      setPdfFile(null)
-      setPdfTitle('')
-      if (pdfInputRef.current) pdfInputRef.current.value = ''
-      setMessage('PDF published.')
-      window.alert(`PDF published.\n\n${getNotificationDeliveryMessage(result.notificationDelivery)}`)
+      if (!completeResponse.ok) throw new Error(result.error || `Could not ${replaceItemId ? 'update' : 'publish'} ${fileType}.`)
+      setItems(current => [
+        ...(result.item.section === section && result.item.subjectId === subjectId ? [result.item] : []),
+        ...current.filter(item => item.id !== result.item.id),
+      ])
+      if (fileType === 'PDF') {
+        setPdfFile(null)
+        setPdfTitle('')
+        if (pdfInputRef.current) pdfInputRef.current.value = ''
+      } else if (!replaceItemId) {
+        setDocxFile(null)
+        setDocxTitle('')
+        setDocxResourceKey('')
+        if (docxInputRef.current) docxInputRef.current.value = ''
+      }
+      setReplacementFile(null)
+      if (replacementInputRef.current) replacementInputRef.current.value = ''
+      setMessage(result.warning || `${fileType} ${replaceItemId ? 'updated' : 'published'}.`)
+      window.alert(`${fileType} ${replaceItemId ? 'updated' : 'published'}.\n\n${getNotificationDeliveryMessage(result.notificationDelivery)}`)
+      return true
     } catch (err) {
       setMessage('')
       setError(err.message)
+      return false
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function uploadPdf(event) {
+    event.preventDefault()
+    await uploadCourseFile({ title: pdfTitle, file: pdfFile })
+  }
+
+  async function uploadDocx(event) {
+    event.preventDefault()
+    await uploadCourseFile({ title: docxTitle, file: docxFile, resourceKey: docxResourceKey })
+  }
+
+  async function importBundledFasterDocx() {
+    setError('')
+    try {
+      const response = await fetch('/resource/other/faster.docx')
+      if (!response.ok) throw new Error(`Could not load the bundled Faster.docx (${response.status}).`)
+      const file = new File([await response.blob()], 'faster.docx', {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      })
+      const existing = items.find(item => item.resourceKey === 'faster-english' && item.type === 'docx')
+      await uploadCourseFile({
+        title: 'Faster English',
+        file,
+        resourceKey: 'faster-english',
+        replaceItemId: existing?.id,
+      })
+    } catch (err) {
+      setError(err.message)
     }
   }
 
@@ -1856,10 +1918,25 @@ function CourseContentPanel({ currentSection, currentSubject, account, adminSess
     setEditingPayload(item.type === 'mcq' ? JSON.stringify(item.payload, null, 2) : '')
     setEditingSection(item.section)
     setEditingSubjectId(item.subjectId)
+    setEditingResourceKey(item.resourceKey || '')
+    setReplacementFile(null)
     setError('')
   }
 
   async function saveContent(item) {
+    if (item.type === 'docx' && replacementFile) {
+      const updated = await uploadCourseFile({
+        title: editingTitle,
+        file: replacementFile,
+        resourceKey: editingResourceKey,
+        replaceItemId: item.id,
+        targetSection: editingSection,
+        targetSubjectId: editingSubjectId,
+        confirm: false,
+      })
+      if (updated) setEditingId('')
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -1869,6 +1946,7 @@ function CourseContentPanel({ currentSection, currentSubject, account, adminSess
         section: editingSection,
         subjectId: editingSubjectId,
       }
+      if (item.type === 'docx') body.resourceKey = editingResourceKey
       if (item.type === 'mcq') {
         try {
           body.payload = JSON.parse(editingPayload)
@@ -1887,7 +1965,7 @@ function CourseContentPanel({ currentSection, currentSubject, account, adminSess
       setItems(current => current.map(existing => existing.id === item.id ? result.item : existing)
         .filter(existing => existing.section === section && existing.subjectId === subjectId))
       setEditingId('')
-      setMessage('Content updated.')
+      setMessage(result.warning || 'Content updated.')
     } catch (err) {
       setError(err.message)
     } finally {
@@ -1909,7 +1987,7 @@ function CourseContentPanel({ currentSection, currentSubject, account, adminSess
       const result = await readApiJson(response)
       if (!response.ok) throw new Error(result.error || 'Could not delete content.')
       setItems(current => current.filter(existing => existing.id !== item.id))
-      setMessage('Content deleted.')
+      setMessage(result.warning || 'Content deleted.')
     } catch (err) {
       setError(err.message)
     } finally {
@@ -1927,10 +2005,16 @@ function CourseContentPanel({ currentSection, currentSubject, account, adminSess
       <p>Sign in to access later chapters and the full application.</p>
     </div>}
     <div className="panel content-filter-row">
-      <label>Section<select value={section} onChange={event => setSection(event.target.value)}>
+      <label>Section<select value={section} onChange={event => {
+        setSection(event.target.value)
+        setDocxResourceKey('')
+      }}>
         {contentSections.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
-      <label>Subject<select value={subjectId} onChange={event => setSubjectId(event.target.value)}>
+      <label>Subject<select value={subjectId} onChange={event => {
+        setSubjectId(event.target.value)
+        setDocxResourceKey('')
+      }}>
         {subjects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
     </div>
@@ -1948,6 +2032,21 @@ function CourseContentPanel({ currentSection, currentSubject, account, adminSess
         <p className="admin-help">PDFs upload in 1 MB parts. Maximum 25 MB and 100 pages. Scanned PDFs can be uploaded but are not OCR'd.</p>
         <button className="primary" type="submit" disabled={busy || !pdfFile}>{busy ? message || 'Uploading…' : 'Publish PDF'}</button>
       </form>
+      <form className="panel content-upload-form" onSubmit={uploadDocx}>
+        <label>DOCX title<input value={docxTitle} onChange={event => setDocxTitle(event.target.value)} maxLength={160} required placeholder="e.g. English grammar resource" /></label>
+        <label>DOCX file<input ref={docxInputRef} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={event => setDocxFile(event.target.files?.[0] || null)} required /></label>
+        {section === 'resources' && subjectId === 'english' && <label>Resource placement
+          <select value={docxResourceKey} onChange={event => setDocxResourceKey(event.target.value)}>
+            <option value="">General English resource</option>
+            <option value="faster-english">Faster English master document</option>
+          </select>
+        </label>}
+        <p className="admin-help">DOCX files are checked before publishing, upload in 1 MB parts, and can be previewed by students. Maximum 25 MB.</p>
+        <button className="primary" type="submit" disabled={busy || !docxFile}>{busy ? message || 'Uploading…' : 'Publish DOCX'}</button>
+      </form>
+      {section === 'resources' && subjectId === 'english' && <button className="secondary" type="button" onClick={importBundledFasterDocx} disabled={busy || loadStatus !== 'ready'}>
+        Import bundled Faster.docx into managed resources
+      </button>}
     </div>}
     {message && <p className="admin-message" role="status">{message}</p>}
     {error && <p className="admin-error" role="alert">{error}</p>}
@@ -1960,6 +2059,13 @@ function CourseContentPanel({ currentSection, currentSubject, account, adminSess
           <label>Title<input value={editingTitle} onChange={event => setEditingTitle(event.target.value)} maxLength={160} /></label>
           <label>Section<select value={editingSection} onChange={event => setEditingSection(event.target.value)}>{contentSections.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>
           <label>Subject<select value={editingSubjectId} onChange={event => setEditingSubjectId(event.target.value)}>{subjects.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>
+          {item.type === 'docx' && <>
+            <label>Resource placement<select value={editingResourceKey} onChange={event => setEditingResourceKey(event.target.value)}>
+              <option value="">General resource</option>
+              <option value="faster-english">Faster English master document (English resources only)</option>
+            </select></label>
+            <label>Replace DOCX file<input ref={replacementInputRef} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={event => setReplacementFile(event.target.files?.[0] || null)} /></label>
+          </>}
           {item.type === 'mcq' && <label>MCQ JSON<textarea value={editingPayload} onChange={event => setEditingPayload(event.target.value)} /></label>}
           <div className="content-item-actions">
             <button className="secondary" onClick={() => setEditingId('')} disabled={busy}>Cancel</button>
@@ -1967,10 +2073,14 @@ function CourseContentPanel({ currentSection, currentSubject, account, adminSess
           </div>
         </div>
         : <>
-          <div className="content-item-heading"><div><span className="eyebrow">{item.type === 'pdf' ? 'PDF RESOURCE' : 'MCQ PRACTICE'}</span><h3>{item.title}</h3><small>{item.authorName ? `Uploaded by ${item.authorName}` : ''}</small></div>
-            {canManage && <div className="content-item-actions"><button className="secondary" onClick={() => startEditing(item)} disabled={busy}>Edit</button><button className="admin-danger" onClick={() => deleteContent(item)} disabled={busy}>Delete</button></div>}
+          <div className="content-item-heading"><div><span className="eyebrow">{item.type === 'pdf' ? 'PDF RESOURCE' : item.type === 'docx' ? 'WORD DOCUMENT' : 'MCQ PRACTICE'}</span><h3>{item.title}</h3><small>{item.authorName ? `Uploaded by ${item.authorName}` : ''}</small></div>
+            {(canManage || item.canEdit) && <div className="content-item-actions"><button className="secondary" onClick={() => startEditing(item)} disabled={busy}>Edit</button><button className="admin-danger" onClick={() => deleteContent(item)} disabled={busy}>Delete</button></div>}
           </div>
           {item.type === 'pdf' && <iframe className="course-pdf-frame" src={item.fileUrl} title={item.title} />}
+          {item.type === 'docx' && <div className="course-docx-preview">
+            <DocxPreview fileUrl={item.fileUrl} title={item.title} />
+            <a className="secondary" href={item.fileUrl} download>Download original DOCX</a>
+          </div>}
           {item.type === 'mcq' && <PublishedMcq item={item} />}
         </>}
     </article>)}
