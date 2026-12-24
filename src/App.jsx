@@ -31,6 +31,7 @@ import {
 } from './learningInsights.mjs'
 import { shuffleAnswers } from './quizUtils.mjs'
 import subjects from './subjects'
+import EnglishResourcePage from './EnglishResourcePage'
 import './account-content.css'
 
 const Science2ChapterPage = lazy(() => import('./Science2ChapterPage'))
@@ -991,7 +992,11 @@ function App() {
           guestMode={guestMode}
         />}
         {page === 'library' && <LibraryPage subjects={subjects} search={search} setSearch={setSearch} openSubject={openSubject} />}
-        {page === 'subject' && <SubjectPage subject={subject} navigate={navigate} openChapter={openChapter}         guestMode={guestMode} language={lessonLanguage} />}
+        {page === 'subject' && (subject.id === 'english'
+          ? <EnglishResourcePage navigate={navigate} />
+          : <SubjectPage subject={subject} navigate={navigate} openChapter={openChapter} guestMode={guestMode} language={lessonLanguage} />)}
+        {page === 'english-resources' && <EnglishResourcePage navigate={navigate} />}
+        {page === 'english-faster' && <EnglishResourcePage resource="faster" navigate={navigate} />}
         {page === 'subject-picker' && <SubjectPicker subjects={subjects} sectionTitle={sectionTitle} openSubject={openSubject} destination={sectionToOpen} guestMode={guestMode} />}
         {page !== 'home' && page !== 'library' && page !== 'formulas' && page !== 'subject' && page !== 'subject-picker' && page !== 'teacher' && page !== 'community' && <CourseContext subject={subject} navigate={navigate} />}
         {page === 'dashboard' && (subjectHasContent ? <DashboardPage chapters={chapters} openChapter={openChapter} openQuizChapter={openQuizChapter} progress={progress} completed={completed} quizHistory={quizHistory} /> : <SubjectComingSoon subject={subject} navigate={navigate} />)}
@@ -1161,7 +1166,7 @@ function HomePage({
         <div><span className="eyebrow">COURSE CONTENT</span><h2>Explore subjects</h2></div>
         <button className="text-button" onClick={() => navigate('library')}>View all subjects <ChevronRight size={16} /></button>
       </section>
-      <p className="subject-intro">Select a subject to see its chapters. Science 1, Science 2, and Mathematics 1 Chapter 1 are available.</p>
+      <p className="subject-intro">Select a subject to explore its learning materials. English resources, Science 1, Science 2, and Mathematics 1 Chapter 1 are available.</p>
       <div className="subject-grid">
         {subjects.map((item, index) => {
           const subjectChapters = chaptersForSubject(item.id)
@@ -1317,7 +1322,7 @@ function SubjectPicker({ subjects, sectionTitle, openSubject, destination, guest
   return (
     <div className="content">
       <PageHeading eyebrow="COURSE CONTENT" title="Explore subjects" text={`Choose a subject to open ${sectionTitle}.`} />
-      <p className="subject-intro">Science 1 and Science 2 are ready. Other subjects will open when their learning content is added.</p>
+      <p className="subject-intro">English resources, Science 1, and Science 2 are ready. Other subjects will open when their learning content is added.</p>
       <div className="subject-grid">
         {subjects.map((subject, index) => (
           <SubjectCard

@@ -1,0 +1,49 @@
+.english-resource-page{max-width:980px}
+.english-resource-page>.back-library{display:inline-flex;align-items:center;gap:6px}
+.english-resource-section{margin:28px 0}
+.english-resource-section>h2{display:flex;align-items:center;gap:9px;margin:0 0 12px;color:#354156;font-size:16px}
+.english-resource-card{width:100%;display:flex;align-items:center;gap:14px;margin:10px 0;padding:16px;border:1px solid var(--line);border-radius:12px;background:white;color:#263044;text-align:left}
+.english-resource-link{cursor:pointer;transition:.2s}
+.english-resource-link:hover{border-color:#b9b2f3;box-shadow:0 8px 20px rgba(49,44,106,.08);transform:translateY(-2px)}
+.english-resource-link:focus-visible,.english-day-picker button:focus-visible,.english-day-navigation button:focus-visible{outline:2px solid #695bdc;outline-offset:2px}
+.english-resource-card>div:nth-child(2){flex:1}
+.english-resource-card h3{margin:0 0 5px;font-size:14px}
+.english-resource-card p{margin:0;color:#7a8598;font-size:12px;line-height:1.55}
+.english-resource-icon{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border-radius:11px;background:#f0effb;color:#6254c5}
+.english-resource-chevron{color:#8277d8}
+.english-resource-unavailable{background:#fbfcff}
+.english-resource-badge{flex:0 0 auto;color:#9a7a37;font-size:9px;font-weight:800;letter-spacing:.6px}
+.english-day-picker{display:flex;gap:8px;overflow-x:auto;padding:3px 2px 12px;scrollbar-width:thin}
+.english-day-picker button{flex:0 0 auto;min-width:64px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#5e687b;font:inherit;font-size:11px;cursor:pointer}
+.english-day-picker button.active{border-color:#695bdc;background:#f0effb;color:#5144b7;font-weight:800}
+.english-day-navigation{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.english-day-navigation>span{color:#687386;font-size:11px;font-weight:700}
+.english-day-navigation button{display:inline-flex;align-items:center;gap:6px;padding:8px 10px;border:0;border-radius:8px;background:#f0effb;color:#5144b7;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.english-day-navigation button:disabled{background:#f5f6f8;color:#aab1bd;cursor:not-allowed}
+.english-lesson-card{padding:24px;border:1px solid var(--line);border-radius:14px;background:#fff;color:#344054}
+.english-lesson-heading{padding-bottom:18px;border-bottom:1px solid var(--line)}
+.english-lesson-heading>span{color:#7569cb;font-size:9px;font-weight:800;letter-spacing:1px}
+.english-lesson-heading h2{margin:7px 0 0;color:#263247;font-size:22px;line-height:1.35}
+.english-lesson-card section{margin-top:22px}
+.english-lesson-card section h3{margin:0 0 9px;color:#364257;font-size:14px}
+.english-lesson-card section p{margin:0;color:#606d80;font-size:13px;line-height:1.75}
+.english-pattern{padding:14px;border-radius:9px;background:#f6f5ff}
+.english-pattern p{font-weight:700}
+.english-example-list{margin:0;padding-left:22px;color:#4e5b70}
+.english-example-list li{padding:5px 0;font-size:13px;line-height:1.6}
+.english-practice-list{display:grid;gap:10px}
+.english-practice-list details{border:1px solid var(--line);border-radius:9px;background:#fff}
+.english-practice-list summary{padding:13px;cursor:pointer;color:#344054;font-size:13px;line-height:1.55}
+.english-practice-list summary span{display:block;margin-bottom:4px;color:#7569cb;font-size:9px;font-weight:800;letter-spacing:.7px;text-transform:uppercase}
+.english-answer{padding:0 13px 14px}
+.english-answer strong{color:#318460;font-size:11px}
+.english-answer p{margin:5px 0!important;color:#344054!important;font-weight:700}
+.english-answer small{display:block;color:#697589;font-size:11px;line-height:1.55}
+[data-theme="dark"] .english-resource-section>h2,[data-theme="dark"] .english-lesson-heading h2,[data-theme="dark"] .english-lesson-card section h3{color:#dce3ef}
+[data-theme="dark"] .english-resource-card,[data-theme="dark"] .english-day-picker button,[data-theme="dark"] .english-day-navigation,[data-theme="dark"] .english-lesson-card,[data-theme="dark"] .english-practice-list details{background:#202735;border-color:#30394a;color:#dce3ef}
+[data-theme="dark"] .english-resource-unavailable,[data-theme="dark"] .english-day-navigation button:disabled{background:#1b2130}
+[data-theme="dark"] .english-resource-card p,[data-theme="dark"] .english-lesson-card section p,[data-theme="dark"] .english-example-list,[data-theme="dark"] .english-day-navigation>span,[data-theme="dark"] .english-practice-list summary,[data-theme="dark"] .english-answer p{color:#bdc7d7!important}
+[data-theme="dark"] .english-pattern{background:#292742}
+[data-theme="dark"] .english-lesson-heading{border-color:#30394a}
+[data-theme="dark"] .english-resource-icon,[data-theme="dark"] .english-day-navigation button,[data-theme="dark"] .english-day-picker button.active{background:#302d49;color:#d0caff}
+@media(max-width:600px){.english-resource-card{align-items:flex-start;padding:13px}.english-resource-badge{max-width:82px;text-align:right;font-size:8px}.english-lesson-card{padding:17px}.english-lesson-heading h2{font-size:19px}.english-day-navigation{padding:9px}.english-day-navigation button{gap:3px;padding:8px 6px;font-size:10px}}
