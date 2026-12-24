@@ -79,6 +79,16 @@ export default function EnglishResourcePage({ resource = 'library', navigate }) 
           <h3>Understand the concept</h3>
           <p>{lesson.concept}</p>
         </section>
+        <section>
+          <h3>When to use it</h3>
+          <ul className="english-use-list">
+            {lesson.useCases.map(useCase => <li key={useCase}>{useCase}</li>)}
+          </ul>
+        </section>
+        <section className="english-hindi-note">
+          <h3>सरल हिंदी में</h3>
+          <p lang="hi">{lesson.hindiSummary}</p>
+        </section>
         <section className="english-tip">
           <h3>Remember</h3>
           <p>{lesson.tip}</p>
@@ -86,6 +96,18 @@ export default function EnglishResourcePage({ resource = 'library', navigate }) 
         <section className="english-pattern">
           <h3>Useful pattern</h3>
           <p>{lesson.pattern}</p>
+        </section>
+        <section>
+          <h3>Sentence forms and model examples</h3>
+          <div className="english-form-grid">
+            {lesson.patterns.map(item => (
+              <article className="english-form-card" key={item.label}>
+                <strong>{item.label}</strong>
+                <code>{item.pattern}</code>
+                <p>{item.example}</p>
+              </article>
+            ))}
+          </div>
         </section>
         <section>
           <h3>Examples</h3>
