@@ -25,6 +25,7 @@
   },
   "homepage": "https://github.com/vikashaibwr/teachingscience#readme",
   "dependencies": {
+    "docx-preview": "^0.4.1",
     "lucide-react": "^1.89.0",
     "mongodb": "^7.10.0",
     "pdfjs-dist": "^6.5.438",

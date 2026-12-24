@@ -31,6 +31,11 @@ export default function EnglishResourcePage({ resource = 'library', navigate }) 
             <div><h3>Faster English</h3><p>Explore 25 day-wise grammar lessons with original examples and practice answers.</p></div>
             <ChevronRight className="english-resource-chevron" size={20} />
           </button>
+          <button className="english-resource-card english-resource-link" onClick={() => navigate('english-faster-document')}>
+            <div className="english-resource-icon"><BookOpen size={22} /></div>
+            <div><h3>Faster.docx</h3><p>View the original document in the app or download it.</p></div>
+            <ChevronRight className="english-resource-chevron" size={20} />
+          </button>
           <article className="english-resource-card english-resource-unavailable">
             <div className="english-resource-icon"><BookOpen size={22} /></div>
             <div><h3>More resources</h3><p>Additional English learning materials can be added later.</p></div>
@@ -45,6 +50,9 @@ export default function EnglishResourcePage({ resource = 'library', navigate }) 
     <div className="content english-resource-page">
       <button className="back-library" onClick={() => navigate('english-resources')}><ArrowLeft size={16} /> All English resources</button>
       <PageHeading eyebrow="ENGLISH · FASTER ENGLISH" title="Day-wise grammar guide" text="Original explanations, examples, and practice to help you learn one concept at a time." />
+      <button className="secondary english-document-open" onClick={() => navigate('english-faster-document')}>
+        <BookOpen size={16} /> View original Faster.docx
+      </button>
       <div className="english-day-picker" aria-label="Choose a lesson day">
         {englishLessons.map((item, index) => (
           <button
