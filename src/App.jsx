@@ -32,6 +32,7 @@ import {
 import { shuffleAnswers } from './quizUtils.mjs'
 import subjects from './subjects'
 import EnglishResourcePage from './EnglishResourcePage'
+import FasterDocumentViewer from './FasterDocumentViewer'
 import './account-content.css'
 
 const Science2ChapterPage = lazy(() => import('./Science2ChapterPage'))
@@ -997,6 +998,7 @@ function App() {
           : <SubjectPage subject={subject} navigate={navigate} openChapter={openChapter} guestMode={guestMode} language={lessonLanguage} />)}
         {page === 'english-resources' && <EnglishResourcePage navigate={navigate} />}
         {page === 'english-faster' && <EnglishResourcePage resource="faster" navigate={navigate} />}
+        {page === 'english-faster-document' && <FasterDocumentViewer navigate={navigate} />}
         {page === 'subject-picker' && <SubjectPicker subjects={subjects} sectionTitle={sectionTitle} openSubject={openSubject} destination={sectionToOpen} guestMode={guestMode} />}
         {page !== 'home' && page !== 'library' && page !== 'formulas' && page !== 'subject' && page !== 'subject-picker' && page !== 'teacher' && page !== 'community' && <CourseContext subject={subject} navigate={navigate} />}
         {page === 'dashboard' && (subjectHasContent ? <DashboardPage chapters={chapters} openChapter={openChapter} openQuizChapter={openQuizChapter} progress={progress} completed={completed} quizHistory={quizHistory} /> : <SubjectComingSoon subject={subject} navigate={navigate} />)}
