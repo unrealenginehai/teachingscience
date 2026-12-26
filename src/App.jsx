@@ -2137,13 +2137,30 @@ function AdminAccountsPanel() {
   </section>
 }
 
+const DEFAULT_ADMIN_TEST_QUESTION_TIME_SECONDS = 60
+const MAX_ADMIN_TEST_QUESTION_TIME_SECONDS = 3600
+
 function AdminTestPage({ navigate }) {
   const [tests, setTests] = useState([])
   const [answers, setAnswers] = useState({})
   const [submitted, setSubmitted] = useState(false)
+  const [testStarted, setTestStarted] = useState(false)
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0)
+  const [questionTimeLimits, setQuestionTimeLimits] = useState({})
+  const [timerMode, setTimerMode] = useState('per-question')
+  const [totalTimeLimit, setTotalTimeLimit] = useState(60)
+  const [remainingMs, setRemainingMs] = useState(null)
+  const totalDeadlineRef = useRef(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [questionCountPerBank, setQuestionCountPerBank] = useState(15)
+
+  const allQuestions = useMemo(() => tests.flatMap(test => test.questions.map((question, index) => ({
+    test,
+    question,
+    index,
+    answerKey: `${test.id}:${question.id}`,
+  }))), [tests])
 
   const generateTests = useCallback(async () => {
     setLoading(true)
@@ -2160,6 +2177,10 @@ function AdminTestPage({ navigate }) {
       setQuestionCountPerBank(result.questionCountPerBank || 15)
       setAnswers({})
       setSubmitted(false)
+      setTestStarted(false)
+      setCurrentQuestionIndex(0)
+      setQuestionTimeLimits({})
+      setRemainingMs(null)
     } catch (requestError) {
       setError(requestError.message)
     } finally {
@@ -2168,6 +2189,48 @@ function AdminTestPage({ navigate }) {
   }, [])
 
   useEffect(() => { generateTests() }, [generateTests])
+
+  useEffect(() => {
+    const activeQuestion = allQuestions[currentQuestionIndex]
+    if (!testStarted || submitted || timerMode !== 'per-question' || !activeQuestion) return undefined
+
+    const timeLimitSeconds = questionTimeLimits[activeQuestion.answerKey] ??
+      DEFAULT_ADMIN_TEST_QUESTION_TIME_SECONDS
+    const deadline = Date.now() + timeLimitSeconds * 1000
+    setRemainingMs(timeLimitSeconds * 1000)
+
+    const timer = window.setInterval(() => {
+      const nextRemainingMs = Math.max(0, deadline - Date.now())
+      setRemainingMs(nextRemainingMs)
+      if (nextRemainingMs === 0) {
+        window.clearInterval(timer)
+        if (currentQuestionIndex + 1 < allQuestions.length) {
+          setCurrentQuestionIndex(index => index + 1)
+        } else {
+          setSubmitted(true)
+        }
+      }
+    }, 200)
+
+    return () => window.clearInterval(timer)
+  }, [allQuestions, currentQuestionIndex, questionTimeLimits, submitted, testStarted, timerMode])
+
+  useEffect(() => {
+    if (!testStarted || submitted || timerMode !== 'total-test') return undefined
+
+    const deadline = totalDeadlineRef.current ?? Date.now() + totalTimeLimit * 1000
+    totalDeadlineRef.current = deadline
+    const timer = window.setInterval(() => {
+      const nextRemainingMs = Math.max(0, deadline - Date.now())
+      setRemainingMs(nextRemainingMs)
+      if (nextRemainingMs === 0) {
+        window.clearInterval(timer)
+        setSubmitted(true)
+      }
+    }, 200)
+
+    return () => window.clearInterval(timer)
+  }, [submitted, testStarted, timerMode, totalTimeLimit])
 
   const subjectScores = useMemo(() => {
     const scores = new Map()
@@ -2184,6 +2247,73 @@ function AdminTestPage({ navigate }) {
   const totalScore = subjectScores.reduce((total, score) => total + score.correct, 0)
   const totalQuestions = subjectScores.reduce((total, score) => total + score.total, 0)
   const printResults = () => window.print()
+  const timeLimitsValid = timerMode === 'none' || (timerMode === 'total-test'
+    ? Number.isInteger(totalTimeLimit) && totalTimeLimit >= 1 &&
+      totalTimeLimit <= MAX_ADMIN_TEST_QUESTION_TIME_SECONDS
+    : allQuestions.every(({ answerKey }) => {
+      const timeLimit = questionTimeLimits[answerKey] ?? DEFAULT_ADMIN_TEST_QUESTION_TIME_SECONDS
+      return Number.isInteger(timeLimit) &&
+        timeLimit >= 1 &&
+        timeLimit <= MAX_ADMIN_TEST_QUESTION_TIME_SECONDS
+    }))
+  const activeQuestion = allQuestions[currentQuestionIndex]
+  const displayedRemainingSeconds = timerMode === 'total-test'
+    ? Math.ceil((remainingMs ?? totalTimeLimit * 1000) / 1000)
+    : activeQuestion
+      ? Math.ceil((remainingMs ?? (questionTimeLimits[activeQuestion.answerKey] ??
+        DEFAULT_ADMIN_TEST_QUESTION_TIME_SECONDS) * 1000) / 1000)
+      : 0
+
+  const updateQuestionTimeLimit = (answerKey, value) => {
+    setQuestionTimeLimits(current => ({
+      ...current,
+      [answerKey]: value === '' ? '' : Number(value),
+    }))
+  }
+
+  const startTest = () => {
+    setCurrentQuestionIndex(0)
+    setRemainingMs(timerMode === 'total-test' ? totalTimeLimit * 1000 : null)
+    totalDeadlineRef.current = timerMode === 'total-test'
+      ? Date.now() + totalTimeLimit * 1000
+      : null
+    setTestStarted(true)
+  }
+
+  const advanceQuestion = () => {
+    if (currentQuestionIndex + 1 < allQuestions.length) {
+      setCurrentQuestionIndex(index => index + 1)
+    } else {
+      setSubmitted(true)
+    }
+  }
+
+  const renderQuestion = (test, question, index) => {
+    const answerKey = `${test.id}:${question.id}`
+    const selectedAnswer = answers[answerKey]
+    return <fieldset className="admin-test-question" key={question.id} disabled={submitted}>
+      <legend><span>{index + 1}</span>{question.question}</legend>
+      <div className="admin-test-options">
+        {question.options.map((option, optionIndex) => {
+          const isSelected = selectedAnswer === optionIndex
+          const isCorrect = optionIndex === question.correctIndex
+          const resultClass = submitted
+            ? (isCorrect ? ' correct' : isSelected ? ' incorrect' : '')
+            : ''
+          return <label className={`admin-test-option${resultClass}`} key={`${question.id}-${optionIndex}`}>
+            <input
+              type="radio"
+              name={answerKey}
+              checked={isSelected}
+              onChange={() => setAnswers(current => ({ ...current, [answerKey]: optionIndex }))}
+            />
+            <span>{option}</span>
+          </label>
+        })}
+      </div>
+      {submitted && question.explanation && <p className="admin-test-explanation">{question.explanation}</p>}
+    </fieldset>
+  }
 
   return <div className="content admin-content admin-test-content">
     <div className="admin-heading">
@@ -2197,21 +2327,94 @@ function AdminTestPage({ navigate }) {
       </div>
     </div>
     <div className="panel admin-test-controls">
-      <span>Choose an answer for each question, then submit to see marks by subject.</span>
+      <span>{!testStarted
+        ? 'Choose a timer or no timer before starting. Timed questions are shown in order.'
+        : submitted
+          ? 'The test is complete. Review answers and see marks by subject.'
+          : `Question ${currentQuestionIndex + 1} of ${totalQuestions}.${timerMode === 'none'
+            ? ''
+            : ` Time remaining: ${displayedRemainingSeconds} seconds.`}`}</span>
       <div>
-        <button className="secondary" onClick={generateTests} disabled={loading}>
+        <button className="secondary" onClick={generateTests} disabled={loading || (testStarted && !submitted)}>
           {loading ? 'Generating…' : 'Generate new test'}
         </button>
-        <button className="primary" onClick={() => setSubmitted(true)} disabled={loading || submitted || totalQuestions === 0}>
-          Submit answers
-        </button>
+        {!testStarted && <button className="primary" onClick={startTest}
+          disabled={loading || totalQuestions === 0 || !timeLimitsValid}>
+          Start random test
+        </button>}
+        {testStarted && !submitted && <>
+          <button className="secondary" onClick={advanceQuestion}>Next question</button>
+          <button className="primary" onClick={() => setSubmitted(true)}>Submit test</button>
+        </>}
       </div>
     </div>
+    {!testStarted && <div className="panel admin-test-timing-setup">
+      <label>
+        Timer mode
+        <select value={timerMode} onChange={event => setTimerMode(event.target.value)}>
+          <option value="per-question">Time limit for each question</option>
+          <option value="total-test">One total time limit for the test</option>
+          <option value="none">No timer</option>
+        </select>
+      </label>
+      {timerMode === 'total-test' && <label>
+        Total test time (seconds)
+        <input
+          type="number"
+          min="1"
+          max={MAX_ADMIN_TEST_QUESTION_TIME_SECONDS}
+          step="1"
+          value={totalTimeLimit}
+          onChange={event => setTotalTimeLimit(event.target.value === '' ? '' : Number(event.target.value))}
+        />
+      </label>}
+      {timerMode === 'per-question' && <span>Default: 60 seconds per question. You can change each question below.</span>}
+    </div>}
+    {!testStarted && !loading && tests.length > 0 && !timeLimitsValid &&
+      <p className="admin-error" role="alert">{timerMode === 'total-test'
+        ? 'Enter a total test time from 1 to 3600 seconds.'
+        : 'Enter a time from 1 to 3600 seconds for every question.'}</p>}
     {error && <p className="admin-error" role="alert">{error}</p>}
     {loading && tests.length === 0 && <p className="admin-help">Loading question banks…</p>}
     {!loading && !error && tests.length === 0 && (
       <p className="admin-empty">No question-bank JSON files were found in the befor10th folder.</p>
     )}
+    {!testStarted && timerMode === 'per-question' && tests.map(test => <section className="panel admin-test-bank" key={test.id}>
+      <header>
+        <div><span className="eyebrow">{test.subject}</span><h2>{test.title}</h2></div>
+        <span className="admin-test-bank-count">{test.questions.length} questions</span>
+      </header>
+      <div className="admin-test-time-list">
+        {test.questions.map((question, index) => {
+          const answerKey = `${test.id}:${question.id}`
+          return <div className="admin-test-time-item" key={question.id}>
+            <span><b>Question {index + 1}:</b> {question.question}</span>
+            <label>
+              <span>Time limit (seconds)</span>
+              <input
+                type="number"
+                min="1"
+                max={MAX_ADMIN_TEST_QUESTION_TIME_SECONDS}
+                step="1"
+                value={questionTimeLimits[answerKey] ?? DEFAULT_ADMIN_TEST_QUESTION_TIME_SECONDS}
+                onChange={event => updateQuestionTimeLimit(answerKey, event.target.value)}
+                aria-label={`Time limit in seconds for ${test.subject}, question ${index + 1}`}
+              />
+            </label>
+          </div>
+        })}
+      </div>
+    </section>)}
+    {testStarted && !submitted && activeQuestion && <section className="panel admin-test-bank">
+      <header>
+        <div><span className="eyebrow">{activeQuestion.test.subject}</span><h2>{activeQuestion.test.title}</h2></div>
+        <span className="admin-test-bank-count" aria-live="polite">
+          Question {currentQuestionIndex + 1} of {totalQuestions}
+          {timerMode !== 'none' && ` · ${displayedRemainingSeconds}s`}
+        </span>
+      </header>
+      {renderQuestion(activeQuestion.test, activeQuestion.question, activeQuestion.index)}
+    </section>}
     {submitted && <section className="panel admin-test-results" aria-live="polite">
       <div>
         <span className="eyebrow">TEST RESULTS</span>
@@ -2227,37 +2430,12 @@ function AdminTestPage({ navigate }) {
         </article>)}
       </div>
     </section>}
-    {tests.map(test => <section className="panel admin-test-bank" key={test.id}>
+    {submitted && tests.map(test => <section className="panel admin-test-bank" key={test.id}>
       <header>
         <div><span className="eyebrow">{test.subject}</span><h2>{test.title}</h2></div>
         <span className="admin-test-bank-count">{test.questions.length} questions</span>
       </header>
-      {test.questions.map((question, index) => {
-        const answerKey = `${test.id}:${question.id}`
-        const selectedAnswer = answers[answerKey]
-        return <fieldset className="admin-test-question" key={question.id} disabled={submitted}>
-          <legend><span>{index + 1}</span>{question.question}</legend>
-          <div className="admin-test-options">
-            {question.options.map((option, optionIndex) => {
-              const isSelected = selectedAnswer === optionIndex
-              const isCorrect = optionIndex === question.correctIndex
-              const resultClass = submitted
-                ? (isCorrect ? ' correct' : isSelected ? ' incorrect' : '')
-                : ''
-              return <label className={`admin-test-option${resultClass}`} key={`${question.id}-${optionIndex}`}>
-                <input
-                  type="radio"
-                  name={answerKey}
-                  checked={isSelected}
-                  onChange={() => setAnswers(current => ({ ...current, [answerKey]: optionIndex }))}
-                />
-                <span>{option}</span>
-              </label>
-            })}
-          </div>
-          {submitted && question.explanation && <p className="admin-test-explanation">{question.explanation}</p>}
-        </fieldset>
-      })}
+      {test.questions.map((question, index) => renderQuestion(test, question, index))}
     </section>)}
     {submitted && createPortal(
       <article className="admin-test-print-report">
